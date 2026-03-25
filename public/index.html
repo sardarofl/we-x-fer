@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>weXfer - Simple File Transfer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0f1a;
+    --surface: #1a1a2e;
+    --surface2: #22223a;
+    --border: #2a2a44;
+    --text: #e8e8f0;
+    --text-dim: #8888aa;
+    --accent1: #7c3aed;
+    --accent2: #2563eb;
+    --gradient: linear-gradient(135deg, #7c3aed, #2563eb);
+    --gradient-hover: linear-gradient(135deg, #6d28d9, #1d4ed8);
+    --success: #10b981;
+    --danger: #ef4444;
+    --radius: 12px;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  /* --- Header --- */
+  header {
+    width: 100%;
+    padding: 24px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .logo {
+    font-size: 28px;
+    font-weight: 800;
+    background: var(--gradient);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: -0.5px;
+    cursor: pointer;
+    text-decoration: none;
+  }
+
+  /* --- Main container --- */
+  .container {
+    width: 100%;
+    max-width: 640px;
+    padding: 0 20px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    padding-bottom: 60px;
+  }
+
+  /* --- Views (toggle via JS) --- */
+  .view { display: none; width: 100%; }
+  .view.active { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+
+  /* --- Drop Zone --- */
+  .dropzone {
+    width: 100%;
+    min-height: 320px;
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    background: var(--surface);
+    position: relative;
+  }
+  .dropzone:hover, .dropzone.dragover {
+    border-color: var(--accent1);
+    background: rgba(124, 58, 237, 0.06);
+  }
+  .dropzone.dragover {
+    transform: scale(1.01);
+  }
+  .dropzone-icon {
+    width: 64px; height: 64px;
+    border-radius: 50%;
+    background: var(--gradient);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px;
+    box-shadow: 0 4px 24px rgba(124, 58, 237, 0.3);
+  }
+  .dropzone-text { font-size: 18px; font-weight: 600; }
+  .dropzone-sub { font-size: 14px; color: var(--text-dim); }
+  .dropzone input[type="file"] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer;
+  }
+
+  /* --- File List --- */
+  .file-list {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .file-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--surface);
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    animation: slideIn 0.3s ease;
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .file-icon {
+    width: 36px; height: 36px;
+    border-radius: 8px;
+    background: var(--surface2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+  .file-info { flex: 1; min-width: 0; }
+  .file-name {
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .file-size { font-size: 12px; color: var(--text-dim); }
+  .file-remove {
+    background: none; border: none; color: var(--text-dim);
+    cursor: pointer; font-size: 18px; padding: 4px 8px;
+    border-radius: 6px; transition: all 0.2s;
+  }
+  .file-remove:hover { color: var(--danger); background: rgba(239,68,68,0.1); }
+
+  /* --- Buttons --- */
+  .btn {
+    padding: 14px 32px;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .btn-primary {
+    background: var(--gradient);
+    color: white;
+    box-shadow: 0 4px 16px rgba(124, 58, 237, 0.3);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--gradient-hover);
+    box-shadow: 0 6px 24px rgba(124, 58, 237, 0.4);
+    transform: translateY(-1px);
+  }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .btn-secondary {
+    background: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .btn-secondary:hover { background: var(--border); }
+  .btn-sm { padding: 10px 20px; font-size: 14px; }
+
+  /* --- Progress --- */
+  .progress-container {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .progress-bar-outer {
+    width: 100%;
+    height: 8px;
+    background: var(--surface2);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .progress-bar-inner {
+    height: 100%;
+    background: var(--gradient);
+    border-radius: 4px;
+    width: 0%;
+    transition: width 0.3s ease;
+  }
+  .progress-text {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    color: var(--text-dim);
+  }
+
+  /* --- Success / Link --- */
+  .success-card {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 32px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+  .success-icon {
+    width: 64px; height: 64px;
+    border-radius: 50%;
+    background: rgba(16, 185, 129, 0.15);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 32px;
+    animation: pop 0.4s ease;
+  }
+  @keyframes pop {
+    0% { transform: scale(0); }
+    70% { transform: scale(1.15); }
+    100% { transform: scale(1); }
+  }
+  .link-box {
+    width: 100%;
+    display: flex;
+    gap: 8px;
+  }
+  .link-input {
+    flex: 1;
+    padding: 12px 16px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 14px;
+    outline: none;
+  }
+  .link-input:focus { border-color: var(--accent1); }
+  .copy-btn {
+    padding: 12px 20px;
+    background: var(--gradient);
+    border: none;
+    border-radius: 8px;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s;
+  }
+  .copy-btn:hover { opacity: 0.9; }
+  .copy-btn.copied { background: var(--success); }
+
+  /* --- Download Page --- */
+  .transfer-header {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .transfer-header h2 { font-size: 22px; font-weight: 700; }
+  .transfer-meta { font-size: 14px; color: var(--text-dim); }
+
+  .download-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    background: var(--surface);
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    transition: border-color 0.2s;
+  }
+  .download-item:hover { border-color: var(--accent1); }
+  .download-item .file-info { flex: 1; min-width: 0; }
+  .download-btn {
+    padding: 8px 16px;
+    background: var(--gradient);
+    border: none;
+    border-radius: 6px;
+    color: white;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+    text-decoration: none;
+  }
+  .download-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+
+  /* --- Expired / Error --- */
+  .error-card {
+    text-align: center;
+    padding: 48px 32px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  .error-icon { font-size: 48px; }
+  .error-card h2 { font-size: 20px; }
+  .error-card p { color: var(--text-dim); font-size: 14px; }
+
+  /* --- Footer --- */
+  footer {
+    padding: 24px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-dim);
+    width: 100%;
+  }
+
+  /* --- Spinner --- */
+  .spinner {
+    width: 32px; height: 32px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent1);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* --- Responsive --- */
+  @media (max-width: 480px) {
+    .dropzone { min-height: 240px; }
+    .btn { padding: 12px 24px; font-size: 15px; }
+    .success-card { padding: 24px 16px; }
+    .link-box { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="/" class="logo">weXfer</a>
+</header>
+
+<div class="container">
+
+  <!-- PIN VIEW -->
+  <div id="pinView" class="view active">
+    <div class="success-card">
+      <div class="dropzone-icon" style="font-size: 22px;">&#128274;</div>
+      <h2>Enter PIN to upload</h2>
+      <p style="color: var(--text-dim); font-size: 14px;">This service is protected. Enter the PIN to continue.</p>
+      <input type="password" id="pinInput" maxlength="10" placeholder="Enter PIN"
+        style="width: 160px; padding: 14px; text-align: center; font-size: 22px; letter-spacing: 8px;
+        background: var(--bg); border: 1px solid var(--border); border-radius: 8px; color: var(--text); outline: none;">
+      <button class="btn btn-primary" id="pinBtn">Unlock</button>
+      <p id="pinError" style="color: var(--danger); font-size: 13px; display: none;">Wrong PIN. Try again.</p>
+    </div>
+  </div>
+
+  <!-- UPLOAD VIEW -->
+  <div id="uploadView" class="view">
+    <div class="dropzone" id="dropzone">
+      <input type="file" id="fileInput" multiple>
+      <div class="dropzone-icon">&#8593;</div>
+      <div class="dropzone-text">Drop files here</div>
+      <div class="dropzone-sub">or click to browse &middot; up to 5 GB per file</div>
+    </div>
+
+    <div class="file-list" id="fileList"></div>
+
+    <button class="btn btn-primary" id="uploadBtn" disabled>
+      Transfer
+    </button>
+  </div>
+
+  <!-- UPLOADING VIEW -->
+  <div id="uploadingView" class="view">
+    <div class="success-card">
+      <div class="dropzone-icon" style="box-shadow: none;">&#8593;</div>
+      <h2 id="uploadingTitle">Uploading...</h2>
+      <div class="progress-container">
+        <div class="progress-bar-outer">
+          <div class="progress-bar-inner" id="progressBar"></div>
+        </div>
+        <div class="progress-text">
+          <span id="progressPercent">0%</span>
+          <span id="progressSpeed"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUCCESS VIEW -->
+  <div id="successView" class="view">
+    <div class="success-card">
+      <div class="success-icon">&#10003;</div>
+      <h2>Transfer complete!</h2>
+      <p style="color: var(--text-dim); font-size: 14px;">
+        Your files are ready. Share this link:
+      </p>
+      <div class="link-box">
+        <input type="text" class="link-input" id="shareLink" readonly>
+        <button class="copy-btn" id="copyBtn">Copy</button>
+      </div>
+      <p style="color: var(--text-dim); font-size: 13px;" id="expiryNote"></p>
+      <button class="btn btn-secondary btn-sm" onclick="resetUpload()">
+        Send more files
+      </button>
+    </div>
+  </div>
+
+  <!-- DOWNLOAD VIEW -->
+  <div id="downloadView" class="view">
+    <div class="transfer-header">
+      <div class="dropzone-icon" style="font-size: 24px;">&#8595;</div>
+      <h2>Ready to download</h2>
+      <div class="transfer-meta" id="transferMeta"></div>
+    </div>
+
+    <div class="file-list" id="downloadFileList"></div>
+
+    <button class="btn btn-primary" id="downloadAllBtn">
+      Download All as ZIP
+    </button>
+  </div>
+
+  <!-- LOADING VIEW -->
+  <div id="loadingView" class="view">
+    <div style="padding: 80px 0; display:flex; flex-direction:column; align-items:center; gap:16px;">
+      <div class="spinner"></div>
+      <div style="color: var(--text-dim); font-size: 14px;">Loading transfer...</div>
+    </div>
+  </div>
+
+  <!-- ERROR VIEW -->
+  <div id="errorView" class="view">
+    <div class="error-card">
+      <div class="error-icon" id="errorIcon">&#128683;</div>
+      <h2 id="errorTitle">Not found</h2>
+      <p id="errorText">This transfer doesn't exist or the link is invalid.</p>
+      <a href="/" class="btn btn-primary btn-sm" style="text-decoration:none; margin-top: 8px;">
+        Send files
+      </a>
+    </div>
+  </div>
+
+</div>
+
+<footer>
+  weXfer &middot; Files expire after 7 days &middot; No sign-up required
+</footer>
+
+<script>
+(function() {
+  // --- State ---
+  let selectedFiles = [];
+
+  // --- DOM ---
+  const $ = (s) => document.querySelector(s);
+  const views = {
+    pin: $('#pinView'),
+    upload: $('#uploadView'),
+    uploading: $('#uploadingView'),
+    success: $('#successView'),
+    download: $('#downloadView'),
+    loading: $('#loadingView'),
+    error: $('#errorView'),
+  };
+
+  function showView(name) {
+    Object.values(views).forEach(v => v.classList.remove('active'));
+    views[name].classList.add('active');
+  }
+
+  // --- Utils ---
+  function formatSize(bytes) {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+  }
+
+  function fileIcon(name) {
+    const ext = name.split('.').pop().toLowerCase();
+    const icons = {
+      pdf: '&#128196;', doc: '&#128196;', docx: '&#128196;', txt: '&#128196;',
+      jpg: '&#128247;', jpeg: '&#128247;', png: '&#128247;', gif: '&#128247;', webp: '&#128247;', svg: '&#128247;',
+      mp4: '&#127909;', mov: '&#127909;', avi: '&#127909;', mkv: '&#127909;',
+      mp3: '&#127925;', wav: '&#127925;', flac: '&#127925;',
+      zip: '&#128230;', rar: '&#128230;', '7z': '&#128230;', tar: '&#128230;',
+    };
+    return icons[ext] || '&#128196;';
+  }
+
+  // --- Drag and Drop ---
+  const dropzone = $('#dropzone');
+  const fileInput = $('#fileInput');
+
+  ['dragenter', 'dragover'].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+  });
+  ['dragleave', 'drop'].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+    });
+  });
+
+  dropzone.addEventListener('drop', (e) => {
+    const files = Array.from(e.dataTransfer.files);
+    addFiles(files);
+  });
+
+  fileInput.addEventListener('change', () => {
+    addFiles(Array.from(fileInput.files));
+    fileInput.value = '';
+  });
+
+  function addFiles(files) {
+    files.forEach(f => {
+      if (!selectedFiles.some(sf => sf.name === f.name && sf.size === f.size)) {
+        selectedFiles.push(f);
+      }
+    });
+    renderFileList();
+  }
+
+  function removeFile(index) {
+    selectedFiles.splice(index, 1);
+    renderFileList();
+  }
+
+  function renderFileList() {
+    const list = $('#fileList');
+    list.innerHTML = '';
+    selectedFiles.forEach((f, i) => {
+      const el = document.createElement('div');
+      el.className = 'file-item';
+      el.innerHTML = `
+        <div class="file-icon">${fileIcon(f.name)}</div>
+        <div class="file-info">
+          <div class="file-name">${escapeHtml(f.name)}</div>
+          <div class="file-size">${formatSize(f.size)}</div>
+        </div>
+        <button class="file-remove" data-idx="${i}">&times;</button>
+      `;
+      list.appendChild(el);
+    });
+
+    list.querySelectorAll('.file-remove').forEach(btn => {
+      btn.addEventListener('click', () => removeFile(parseInt(btn.dataset.idx)));
+    });
+
+    const totalSize = selectedFiles.reduce((s, f) => s + f.size, 0);
+    const uploadBtn = $('#uploadBtn');
+    uploadBtn.disabled = selectedFiles.length === 0;
+    if (selectedFiles.length > 0) {
+      uploadBtn.textContent = `Transfer ${selectedFiles.length} file${selectedFiles.length > 1 ? 's' : ''} (${formatSize(totalSize)})`;
+    } else {
+      uploadBtn.textContent = 'Transfer';
+    }
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // --- Upload ---
+  $('#uploadBtn').addEventListener('click', startUpload);
+
+  async function startUpload() {
+    if (selectedFiles.length === 0) return;
+
+    showView('uploading');
+    const formData = new FormData();
+    formData.append('pin', uploadPin);
+    selectedFiles.forEach(f => formData.append('files', f));
+
+    const xhr = new XMLHttpRequest();
+    const startTime = Date.now();
+
+    xhr.upload.addEventListener('progress', (e) => {
+      if (e.lengthComputable) {
+        const pct = Math.round((e.loaded / e.total) * 100);
+        $('#progressBar').style.width = pct + '%';
+        $('#progressPercent').textContent = pct + '%';
+
+        const elapsed = (Date.now() - startTime) / 1000;
+        const speed = e.loaded / elapsed;
+        $('#progressSpeed').textContent = formatSize(Math.round(speed)) + '/s';
+
+        if (pct >= 100) {
+          $('#uploadingTitle').textContent = 'Processing...';
+        }
+      }
+    });
+
+    xhr.addEventListener('load', () => {
+      if (xhr.status === 200) {
+        const data = JSON.parse(xhr.responseText);
+        showSuccess(data);
+      } else {
+        showView('upload');
+        alert('Upload failed. Please try again.');
+      }
+    });
+
+    xhr.addEventListener('error', () => {
+      showView('upload');
+      alert('Upload failed. Please check your connection.');
+    });
+
+    xhr.open('POST', '/api/upload');
+    xhr.send(formData);
+  }
+
+  function showSuccess(data) {
+    showView('success');
+    $('#shareLink').value = data.url;
+    const expDate = new Date(data.expiresAt);
+    $('#expiryNote').textContent = `Expires on ${expDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`;
+  }
+
+  // --- Copy link ---
+  $('#copyBtn').addEventListener('click', () => {
+    const link = $('#shareLink');
+    link.select();
+    link.setSelectionRange(0, 99999);
+    try {
+      document.execCommand('copy');
+    } catch(e) {}
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link.value).catch(() => {});
+    }
+    const btn = $('#copyBtn');
+    btn.textContent = 'Copied!';
+    btn.classList.add('copied');
+    setTimeout(() => {
+      btn.textContent = 'Copy';
+      btn.classList.remove('copied');
+    }, 2000);
+  });
+
+  // --- Reset ---
+  window.resetUpload = function() {
+    selectedFiles = [];
+    renderFileList();
+    $('#progressBar').style.width = '0%';
+    $('#progressPercent').textContent = '0%';
+    $('#progressSpeed').textContent = '';
+    $('#uploadingTitle').textContent = 'Uploading...';
+    showView('upload');
+  };
+
+  // --- Download Page ---
+  async function loadTransfer(id) {
+    showView('loading');
+    try {
+      const res = await fetch(`/api/transfer/${id}`);
+      if (res.status === 410) {
+        showView('error');
+        $('#errorIcon').innerHTML = '&#9200;';
+        $('#errorTitle').textContent = 'Transfer expired';
+        $('#errorText').textContent = 'This transfer has expired and the files are no longer available.';
+        return;
+      }
+      if (!res.ok) throw new Error('not found');
+
+      const data = await res.json();
+      renderDownloadView(data);
+    } catch (e) {
+      showView('error');
+    }
+  }
+
+  function renderDownloadView(data) {
+    showView('download');
+
+    const fileCount = data.files.length;
+    const totalSize = formatSize(data.totalSize);
+    const created = new Date(data.createdAt);
+    const expires = new Date(data.expiresAt);
+    $('#transferMeta').textContent =
+      `${fileCount} file${fileCount > 1 ? 's' : ''} \u00B7 ${totalSize} \u00B7 Expires ${expires.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+
+    const list = $('#downloadFileList');
+    list.innerHTML = '';
+    data.files.forEach(f => {
+      const el = document.createElement('div');
+      el.className = 'download-item';
+      el.innerHTML = `
+        <div class="file-icon">${fileIcon(f.name)}</div>
+        <div class="file-info">
+          <div class="file-name">${escapeHtml(f.name)}</div>
+          <div class="file-size">${formatSize(f.size)}</div>
+        </div>
+        <a href="/api/download/${data.id}/${encodeURIComponent(f.safeName)}" class="download-btn">Download</a>
+      `;
+      list.appendChild(el);
+    });
+
+    $('#downloadAllBtn').onclick = () => {
+      window.location.href = `/api/download-all/${data.id}`;
+    };
+  }
+
+  // --- PIN ---
+  let uploadPin = '';
+  $('#pinBtn').addEventListener('click', verifyPin);
+  $('#pinInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') verifyPin(); });
+
+  function verifyPin() {
+    const pin = $('#pinInput').value.trim();
+    fetch('/api/verify-pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin })
+    }).then(r => r.json()).then(data => {
+      if (data.ok) {
+        uploadPin = pin;
+        $('#pinError').style.display = 'none';
+        showView('upload');
+      } else {
+        $('#pinError').style.display = 'block';
+        $('#pinInput').value = '';
+        $('#pinInput').focus();
+      }
+    });
+  }
+
+  // --- Router ---
+  function route() {
+    const path = window.location.pathname;
+    const match = path.match(/^\/t\/([a-zA-Z0-9_-]+)$/);
+    if (match) {
+      loadTransfer(match[1]);
+    } else {
+      showView('pin');
+    }
+  }
+
+  route();
+})();
+</script>
+</body>
+</html>
